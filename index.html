@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>私密圣诞回忆树</title>
+<meta name="description" content="用手势展开圣诞树，珍藏照片与节日回忆。">
+<meta name="theme-color" content="#062a2a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="圣诞回忆树">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4l7 17h18l-14 11 5 18-16-10-16 10 5-18L7 21h18z' fill='%23ffd56b'/%3E%3C/svg%3E">
+<link href="/t/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"/t/vendor/three/three.module.js","three/addons/":"/t/vendor/three/addons/"}}</script>
+</head>
+<body><style>
+#gate{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at top,#174c42,#062422 55%,#031716);color:#f8e6be;text-align:center;font:15px system-ui}
+#gate:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(#f5dfad88 1px,transparent 1.6px),radial-gradient(#eee7ce4f 1px,transparent 1.3px);background-size:113px 121px,71px 83px;background-position:37px 14px,10px 70px}
+#gate form{position:relative;padding:32px 22px;width:min(355px,90vw);box-sizing:border-box;background:#092823e6;border:1px solid #efd69350;border-radius:22px;box-shadow:0 20px 90px #00151488}
+#gate h1{font:500 27px/1.6 'Songti SC',SimSun,serif;letter-spacing:5px;margin:15px 0 6px}
+#gate p{color:#ccdbce;font-size:14px;margin:0 0 26px}
+#gate input,#gate button{box-sizing:border-box;width:100%;padding:14px;border:1px solid #eed8a960;border-radius:10px;background:#05221e;color:white;font-size:16px;user-select:text}
+#gate button{background:#f3d89f;color:#163a30;font-weight:600;margin-top:12px;cursor:pointer}
+#gate output{display:block;line-height:1.5;color:#ffd8b3;margin-top:13px}
+#gate svg{width:98px;filter:drop-shadow(0 0 9px #ffd57c55)}
+#vault{touch-action:pan-y;overscroll-behavior:contain;margin:auto}#vault button{min-height:40px}#vault .managed-row{display:flex;align-items:center;gap:10px}#vault img{width:46px;height:46px;object-fit:cover;border-radius:8px}#vault .managed-row span{flex:1}#vault .managed-list{overflow:auto;max-height:42dvh;touch-action:pan-y}#vault .managed-list *{touch-action:pan-y}
+#vaultNote{color:#f7dba1}#cloudState{position:fixed;top:13%;left:50%;transform:translateX(-50%);border-radius:20px;padding:8px 16px;background:#092b25;color:#ffe4ae;z-index:100;text-align:center;font-size:13px;pointer-events:none}
+</style>
+<div id="gate"><form id="unlock">
+<svg viewBox="0 0 120 126" fill="none" stroke="#f2d39a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m60 3 3 10 10 3-10 3-3 10-3-10-10-3 10-3z" fill="#ffe2a0"/><path d="M60 29Q46 49 31 55Q44 59 49 55Q35 72 21 77Q32 82 43 79Q28 95 10 101Q60 117 110 101Q94 94 77 79Q88 82 99 77Q85 72 71 55Q76 59 89 55Q74 49 60 29ZM60 109V122M49 122H71"/><path d="M37 68Q60 69 76 55M30 92Q62 92 85 76" opacity=".65"/><g fill="#fff2be"><circle cx="48" cy="66" r="2"/><circle cx="73" cy="83" r="2"/><circle cx="54" cy="90" r="2"/><circle cx="60" cy="48" r="2"/></g></svg>
+<h1>圣诞回忆树</h1><p>输入密码，点亮属于我们的圣诞树</p>
+<input id="secret" type="password" placeholder="输入密码" aria-label="圣诞树密码" autocomplete="current-password" required maxlength="80"><button>点亮圣诞树</button><output id="msg" aria-live="polite"></output></form></div>
+<script type="module">
+import {enter} from "./js/vault.js";
+const form=document.getElementById("unlock"),pw=document.getElementById("secret"),msg=document.getElementById("msg");
+form.onsubmit=async e=>{
+ e.preventDefault();const b=form.querySelector("button");b.disabled=true;msg.textContent="正在打开云端相册…";
+ try{
+ const admin=await enter(pw.value.trim());pw.value="";
+ document.body.append(document.getElementById("sceneUI").content.cloneNode(true));
+ document.body.classList.toggle("guest",!admin);
+ await import("./js/app.js");document.getElementById("gate").remove();
+ }catch(err){
+ if(document.getElementById("scene")){msg.textContent=err.message.includes("照片")?err.message:"场景加载失败，请检查网络和浏览器的 3D 支持。";b.textContent="重新加载";form.onsubmit=e=>{e.preventDefault();location.reload()};pw.required=false;pw.hidden=true}
+ else {msg.textContent=err.message||"连接失败，请重试";pw.select()}
+ }finally{b.disabled=false}
+};
+addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
+</script>
+<template id="sceneUI">
+<canvas id="scene" aria-label="圣诞树互动场景"></canvas><div class="vignette" id="vignette"></div>
+<header class="title-block" id="titleBlock"><h1 id="title" contenteditable="true" spellcheck="false">MAGIC CHRISTMAS</h1><p id="subtitle" contenteditable="true" spellcheck="false">A Little Magic, A Lot of Memories.</p></header>
+<nav class="topbar" id="topbar"><span class="brand-star">✦</span><button id="compactToggle" class="compact-toggle">◈　紧凑模式</button><span class="top-spacer"></span><button class="privacy-btn" id="btnPanel">ⓘ　控制与隐私</button><button class="icon-btn lang-btn" id="btnLang" data-i18n-title="langTip">EN</button><button class="icon-btn" id="btnHide" title="隐藏界面 (H)"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></nav>
+<section class="expansion-card glass"><div class="eyebrow">✦　场景控制</div><label for="expansion">星河展开 <span id="expansionValue">0%</span></label><input id="expansion" type="range" min="0" max="100" value="0"><div class="expansion-ends"><span>聚成圣诞树</span><span>散成星河</span></div></section>
+<div class="memory-count glass">▧　<span id="memoryCount">10 张回忆</span></div><div class="system-pill glass" id="systemPill"><i></i><span>视觉感应已开启</span></div>
+<aside class="panel closed" id="panel"><button class="panel-close" id="panelClose">×</button><section><h2>场景模式</h2><div class="row two"><button class="btn active" id="btnTree">聚成圣诞树</button><button class="btn" id="btnGalaxy">展开星河</button></div><div class="themes" id="themes"><button class="chip" data-theme="classic"><i style="--c1:#2f9e4f;--c2:#ffd56b"></i><span data-i18n="themeClassic">经典金绿</span></button><button class="chip" data-theme="frost"><i style="--c1:#5fb3ff;--c2:#fff"></i><span data-i18n="themeFrost">冰雪蓝</span></button><button class="chip" data-theme="blossom"><i style="--c1:#ff5f9e;--c2:#ffe08a"></i><span data-i18n="themeBlossom">樱花粉</span></button></div></section>
+<section><h2>照片回忆 <em id="photoCount">0 张</em></h2><label class="btn wide upload"><input type="file" id="inputPhotos" accept="image/*" multiple hidden>▧　添加照片（最多十张）</label><div class="row two"><button class="btn" id="btnRandom">查看随机回忆</button><button class="btn" id="btnBack">放回照片</button></div><button class="btn wide" id="manage">管理云端照片</button><p class="note">照片自动保存到云端，最多十张。换设备后用同一链接和密码打开。</p><button class="btn wide" id="btnShare">复制查看链接</button><button class="btn wide" id="lockTree">锁定圣诞树</button></section>
+<section><h2>音乐与录制</h2><p class="note" id="trackName">原视频背景音乐片段</p><p class="sublabel">点页面下方的 ♫ 播放原视频音乐；录制会包含音乐。</p><button class="btn wide record" id="btnRec"><i class="dot"></i><span id="recLabel">开始录制</span></button><p class="note">最长录制 60 秒，视频保存在本机。</p><div class="themes rec-hand" id="recHand"><button class="chip" data-hand="skeleton">显示手势</button><button class="chip" data-hand="video">显示摄像头</button><button class="chip" data-hand="none">隐藏</button></div></section>
+</aside>
+<section class="camera-card glass"><div class="camera-preview" id="cam" hidden><video id="camVideo" playsinline muted></video><canvas id="camOverlay"></canvas></div><div class="camera-status"><i class="status-led"></i><span id="camStatus">摄像头未开启</span></div><div class="camera-actions"><button class="camera-on" id="btnCam">开启摄像头</button><button class="icon-btn" id="cameraFlip" title="镜像预览">◫</button></div></section>
+<div class="memory-tools glass"><button id="btnScatter" title="展开星河">✧　展开星河</button><button id="btnMemory">▧　查看回忆</button><span class="divider"></span><button id="zoomOut" aria-label="缩小">−</button><button id="zoomIn" aria-label="放大">＋</button></div>
+<div class="upload-tools glass"><label class="upload-mini" for="inputPhotos">▧　添加照片<small>JPG、PNG 或 WebP</small></label><button id="btnReset" title="重新开始">↻</button><button id="btnPlay" title="音乐开关">♫</button><button id="btnFull" title="全屏 (F)">⛶</button></div>
+<nav class="gesture-guide glass"><strong>手势指南</strong><div><b>♧</b><span>张开手掌<small>展开星河</small></span></div><div><b>✊</b><span>握紧拳头<small>聚成圣诞树</small></span></div><div><b>↻</b><span>手背朝前<small>搅动雪花</small></span></div><div><b>✌</b><span>比出 V 字<small>切换祝福</small></span></div><div><b>🤏</b><span>捏合手指<small>提取回忆</small></span></div><div><b>⇆</b><span>挥动手掌<small>切换照片</small></span></div></nav>
+<div class="hint" id="hint" data-i18n="hint"></div><div class="hand-cursor" id="handCursor"></div><div class="toast" id="toast"></div><div class="loader" id="loader"><div class="spark"></div><p data-i18n="loading">正在点亮星光</p></div>
+<div id="cloudState" hidden role="status"></div><dialog class="share-dialog" id="vault"><form method="dialog"><button class="share-close" aria-label="关闭">×</button></form><h2>云端相册</h2><p id="vaultNote"></p><div class="managed-list" id="cloudList"></div><button class="btn wide" id="addMore">添加照片</button></dialog></template></body></html>
