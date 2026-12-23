@@ -7,7 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { t, getLang, setLang, applyI18n } from "./i18n.js";
 import { Music } from "./music.js";
 import { HandTracker } from "./hands.js";
-import {admin,rows,change} from "./vault.js";
+import {admin,rows,change,dirty,viewerLink,publish,download} from "./vault.js?v=g1";
 
 const $ = (id) => document.getElementById(id);
 
@@ -983,6 +983,8 @@ function renderList(){
  urls.forEach(url=>URL.revokeObjectURL(url));urls=[];list.replaceChildren();
  const saved=rows.filter(r=>r.blob);
  $("addMore").disabled=saving||saved.length===10;
+ $("publish").disabled=$("download").disabled=saving||!dirty;
+ $("manage").textContent=dirty?"管理照片 · 有更改待保存":"管理照片与保存";
  for(const [i,row] of saved.entries()){
   const line=document.createElement("div");line.className="managed-row";
   line.innerHTML='<img alt=""><span></span><button class="btn">替换</button><button class="btn">删除</button>';
@@ -992,9 +994,9 @@ function renderList(){
   replace.disabled=del.disabled=saving;
   replace.onclick=()=>pickCloudPhoto(row);
   del.onclick=async()=>{
-   if(saving||!confirm("从云端删除这张照片？所有设备都会同步。"))return;
+   if(saving||!confirm("删除这张照片？保存到 GitHub 后其他设备才会更新。"))return;
    saving=true;renderList();notice("正在删除…",true);
-   try{await change(row);await restorePhotos();notice("已从云端删除")}
+   try{await change(row);await restorePhotos();notice("已移除，请保存到 GitHub。")}
    catch(e){notice(e.message)}
    finally{saving=false;renderList()}
   };
@@ -1007,16 +1009,32 @@ function pickCloudPhoto(row){
 }
 function setupVault(){
  $("lockTree").onclick=()=>{if(!saving)location.reload();else notice("正在保存，请稍候。")};
- $("btnShare").onclick=async()=>{const link=new URL("./",location.href).href;try{await navigator.clipboard.writeText(link);toast("链接已复制，请另发查看密码。")}catch{prompt("复制圣诞树链接",link)}};
+ $("btnShare").onclick=async()=>{const link=viewerLink();try{await navigator.clipboard.writeText(link);toast("链接已复制，请另发查看密码。")}catch{prompt("复制圣诞树链接",link)}};
  if(!admin){
-  document.querySelectorAll(".upload,.upload-mini,#manage,#btnShare").forEach(e=>e.hidden=true);
+  document.querySelectorAll(".upload,.upload-mini,#manage,#btnShare,#saveHint").forEach(e=>e.hidden=true);
   $("inputPhotos").disabled=true;
   return
  }
- $("manage").onclick=()=>{renderList();note.textContent="云端已保存 "+rows.filter(r=>r.blob).length+" / 10 张";vault.showModal()};
+ $("manage").onclick=()=>{
+  renderList();note.textContent=(dirty?"尚未保存 · ":"已保存 · ")+rows.filter(r=>r.blob).length+" / 10 张";
+  vault.showModal()
+ };
+ async function commit(manual){
+  if(!dirty||saving)return;
+  saving=true;renderList();
+  const token=$("gitKey").value.trim();$("gitKey").value="";
+  notice(manual?"正在加密…":"正在加密并保存到 GitHub…",true);
+  try{
+   if(manual){await download();notice("请将 album.bin 上传至 GitHub，提交后用查看链接核对。")}
+   else {await publish(token);notice("已保存到 GitHub。网页更新需要一点时间，请稍后打开查看链接。")}
+  }catch(err){notice(err.message)}
+  finally{saving=false;renderList();vault.scrollTop=0}
+ }
+ $("publish").onclick=()=>commit(false);
+ $("download").onclick=()=>commit(true);
  $("addMore").onclick=()=>pickCloudPhoto(null);
- vault.onclose=()=>{urls.forEach(url=>URL.revokeObjectURL(url));urls=[]};
- addEventListener("beforeunload",e=>{if(saving){e.preventDefault();e.returnValue=""}})
+ vault.onclose=()=>{$("gitKey").value="";urls.forEach(url=>URL.revokeObjectURL(url));urls=[]};
+ addEventListener("beforeunload",e=>{if(saving||dirty){e.preventDefault();e.returnValue=""}})
 }
 async function addFiles(files,target=null){
  if(!admin||saving)return;
@@ -1027,7 +1045,7 @@ async function addFiles(files,target=null){
   for(const file of batch){
    const row=target||rows.find(r=>!r.blob);
    if(!row){failed="已满十张，剩余照片已跳过。";break}
-   notice("正在保存到云端 · "+(synced+skipped+1)+" / "+batch.length,true);
+   notice("正在处理照片 · "+(synced+skipped+1)+" / "+batch.length,true);
    let bm;
    try{
     bm=await toBitmap(file);
@@ -1040,7 +1058,8 @@ async function addFiles(files,target=null){
    finally{bm?.close?.()}
   }
   if(synced)await restorePhotos();
-  notice("云端已保存 "+rows.filter(r=>r.blob).length+" / 10 张"+(skipped?"，跳过重复照片 "+skipped+" 张":"")+" "+failed)
+  if(synced&&!vault.open)vault.showModal();
+  notice((dirty?"尚未保存 · ":"已保存 · ")+rows.filter(r=>r.blob).length+" / 10 张"+(skipped?"，跳过重复照片 "+skipped+" 张":"")+" "+failed)
  }finally{saving=false;if(vault.open)renderList()}
 }
 async function restorePhotos(){
