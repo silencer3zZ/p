@@ -34,7 +34,7 @@
 <h1>圣诞回忆树</h1><p>输入密码，点亮属于我们的圣诞树</p>
 <input id="secret" type="password" placeholder="输入密码" aria-label="圣诞树密码" autocomplete="current-password" required maxlength="80"><button>点亮圣诞树</button><output id="msg" aria-live="polite"></output></form></div>
 <script type="module">
-import {enter} from "./js/vault.js?v=g3";
+import {enter} from "./js/vault.js?v=g4";
 const form=document.getElementById("unlock"),pw=document.getElementById("secret"),msg=document.getElementById("msg");
 const role=location.hash.slice(1);
 const intro=form.querySelector("p");
@@ -48,10 +48,14 @@ addEventListener("hashchange",()=>location.reload());
 form.onsubmit=async e=>{
  e.preventDefault();const b=form.querySelector("button");b.disabled=true;msg.textContent="正在解锁相册…";
  try{
- const admin=await enter(pw.value.trim());pw.value="";
+ const admin=await enter(pw.value.trim(),text=>msg.textContent=text);pw.value="";
  document.body.append(document.getElementById("sceneUI").content.cloneNode(true));
  document.body.classList.toggle("guest",!admin);
- await import("./js/app.js?v=g3");document.getElementById("gate").remove();
+ msg.textContent="正在加载圣诞树…";
+ let timeout;
+ try{await Promise.race([import("./js/app.js?v=g4"),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("场景加载超时")),25000)})])}
+ finally{clearTimeout(timeout)}
+ document.getElementById("gate").remove();
  }catch(err){
  if(document.getElementById("scene")){msg.textContent=err.message.includes("照片")?err.message:"场景加载失败，请检查网络和浏览器的 3D 支持。";b.textContent="重新加载";form.onsubmit=e=>{e.preventDefault();location.reload()};pw.required=false;pw.hidden=true}
  else {msg.textContent=err.message||"连接失败，请重试";pw.select()}
