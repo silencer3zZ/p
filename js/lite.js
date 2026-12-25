@@ -132,13 +132,32 @@ function wireAlbum(){
  box.onclick=e=>{if(e.target===box)closePhoto()};
  quality.onclick=()=>showPhoto(current);
  let touch;
- box.addEventListener("touchstart",e=>touch=e.touches.length===1?e.touches[0]:null,{passive:true});
+ box.addEventListener("touchstart",e=>{
+  const start=e.touches[0];
+  touch=e.touches.length===1?{x:start.clientX,y:start.clientY,button:e.target.closest("button")}:null;
+ },{passive:true});
+ box.addEventListener("touchcancel",()=>touch=null,{passive:true});
  box.addEventListener("touchend",e=>{
   if(!touch||!e.changedTouches.length)return;
-  const end=e.changedTouches[0],dx=end.clientX-touch.clientX;
-  if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(end.clientY-touch.clientY))showPhoto(current+(dx<0?1:-1));
+  const end=e.changedTouches[0],dx=end.clientX-touch.x,dy=end.clientY-touch.y;
+  const button=touch.button;
   touch=null;
- },{passive:true});
+  if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){
+   if(e.cancelable)e.preventDefault();
+   showPhoto(current+(dx<0?1:-1));
+  }else if(button&&!button.disabled&&e.cancelable&&Math.hypot(dx,dy)<12&&
+            button.contains(document.elementFromPoint(end.clientX,end.clientY))){
+   // After a fling, some touch browsers suppress the first synthetic click.
+   e.preventDefault();
+   button.click();
+  }
+ },{passive:false});
+ addEventListener("online",()=>{
+  const visit=photoVisit;
+  setTimeout(()=>{
+   if(visit===photoVisit&&!box.hidden&&!quality.disabled)showPhoto(current);
+  },650);
+ });
  addEventListener("keydown",e=>{
   if(box.hidden)return;
   if(e.key==="Escape")closePhoto();
