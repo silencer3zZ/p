@@ -13,14 +13,30 @@ async function read(k,box){
  return JSON.parse(new TextDecoder().decode(plain));
 }
 async function loadFile(name){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
- try{
-  const r=await fetch("./"+name+"?t="+Date.now(),{signal:controller.signal,cache:"no-store",credentials:"omit",redirect:"error"});
-  if(!r.ok)throw Error();
-  return new Uint8Array(await r.arrayBuffer());
- }catch{
-  throw Error("未能从 GitHub Pages 读取相册，请检查网络后重试。");
- }finally{clearTimeout(timer)}
+ const url=new URL("./"+name,location.href);
+ url.searchParams.set("t",Date.now());
+ let last="网络暂时不可用";
+ for(let attempt=0;attempt<2;attempt++){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{
+   const r=await fetch(url.href,{signal:controller.signal,cache:"no-store",credentials:"same-origin"});
+   if(!r.ok)throw Error("HTTP "+r.status);
+   const data=new Uint8Array(await r.arrayBuffer());
+   if(!data.length)throw Error("文件为空");
+   return data;
+  }catch(e){last=e?.message||last}
+  finally{clearTimeout(timer)}
+  try{
+   const data=await new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();xhr.open("GET",url.href,true);xhr.responseType="arraybuffer";xhr.timeout=30000;
+    xhr.onload=()=>xhr.status>=200&&xhr.status<300&&xhr.response?.byteLength?resolve(new Uint8Array(xhr.response)):reject(Error("HTTP "+xhr.status));
+    xhr.onerror=()=>reject(Error("网络中断"));xhr.ontimeout=()=>reject(Error("请求超时"));xhr.send();
+   });
+   return data;
+  }catch(e){last=e?.message||last}
+  if(attempt===0)await new Promise(resolve=>setTimeout(resolve,1200));
+ }
+ throw Error("读取 "+name+" 失败（"+last+"）。页面已重试，请切换网络后再试。");
 }
 async function blobId(data){
  // Git uses the blob object ID to detect competing writes.
