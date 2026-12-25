@@ -248,7 +248,7 @@ form.onsubmit=async e=>{
  pw.value="";
  try{
   document.body.classList.add("photo-only");
-  document.body.classList.toggle("guest",!admin);
+  document.body.classList.remove("guest");
   document.body.append($("sceneUI").content.cloneNode(true));
   setupVault();wireAlbum();renderTree();
   try{paintSpruce()}catch{}

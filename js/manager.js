@@ -74,11 +74,6 @@ function setupVault(){
  $("lockTree").onclick=()=>{if(!saving)location.reload();else notice("正在保存，请稍候。")};
  $("btnShare").onclick=async()=>{const link=viewerLink();try{await navigator.clipboard.writeText(link);notice("查看链接已复制，请另发查看密码。")}catch{prompt("复制圣诞树链接",link)}};
  $("liteLock").onclick=$("lockTree").onclick;
- if(!admin){
-  document.querySelectorAll(".upload,.upload-mini,#manage,#btnShare,#saveHint,#gitSave").forEach(e=>e.hidden=true);
-  $("inputPhotos").disabled=true;
-  return
- }
  $("manage").onclick=()=>{
   renderList();note.textContent=(dirty?"尚未保存 · ":"已保存 · ")+rows.filter(r=>r.blob).length+" / 10 张";
   openManager()
@@ -105,7 +100,7 @@ function setupVault(){
  addEventListener("beforeunload",e=>{if(saving||dirty){e.preventDefault();e.returnValue=""}})
 }
 async function addFiles(files,target=null){
- if(!admin||saving)return;
+ if(saving)return;
  const batch=Array.from(files);if(!batch.length)return;
  saving=true;if(vault.open)renderList();
  let synced=0,skipped=0,failed="";

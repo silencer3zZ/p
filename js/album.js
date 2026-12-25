@@ -37,7 +37,7 @@ async function enter(password,progress){
  try{unlocked=json(await openBox(k,decode(item.box)))}
  catch{throw Error("链接和密码不匹配，请确认使用对应的密码。")}
  const owner=currentLink[0]==="a";
- const key=await crypto.subtle.importKey("raw",decode(unlocked.key),"AES-GCM",false,owner?["decrypt","encrypt"]:["decrypt"]);
+ const key=await crypto.subtle.importKey("raw",decode(unlocked.key),"AES-GCM",false,["decrypt","encrypt"]);
  progress("正在点亮照片…");
  try{
   const preview=$("albumData").textContent.trim();
@@ -78,14 +78,14 @@ async function readLarge(entry){
   const encoded=(await response.text()).trim();
   const data=await openBox(albumKey,decode(encoded),label);
   entry.full=new Blob([data],{type:"image/jpeg"});
-  if(admin)entry.encoded=encoded;
+  entry.encoded=encoded;
   return entry.full;
  }catch{
   throw Error("第 "+(entry.index+1)+" 张高清照片还未载入。请稍后重试，已编辑的内容仍在本页。");
  }finally{clearTimeout(timer)}
 }
 async function change(row,blob,caption=""){
- if(!admin||!rows.includes(row))throw Error("请用管理链接登录。");
+ if(!rows.includes(row))throw Error("请重新打开相册。");
  Object.assign(row,{blob,caption,entry:null,fp:null});
  dirty=true;
 }
@@ -108,7 +108,7 @@ async function getRevision(){
  return revision;
 }
 async function pack(){
- if(!admin||!dirty)throw Error("没有待保存的更改。");
+ if(!dirty)throw Error("没有待保存的更改。");
  const photos=[],small=[];
  for(const row of rows){
   if(!row.blob)continue;
