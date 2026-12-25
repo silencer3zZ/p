@@ -1,0 +1,4 @@
+---
+layout: null
+---
+{{ site.data.album.photos[8] }}

@@ -1,0 +1,26 @@
+<section id="lightTree" hidden aria-label="圣诞照片树">
+  <div class="liteTop">
+    <button id="liteLock">锁定</button>
+    <div><button id="liteShare" hidden>复制查看链接</button><button id="liteManage" hidden>管理照片</button></div>
+  </div>
+  <div class="liteTitle"><h1>圣诞回忆树</h1><p id="liteCount"></p></div>
+  <div class="liteStage">
+    <canvas id="spruce" width="800" height="1000" aria-hidden="true"></canvas>
+    <div id="ornaments"></div>
+  </div>
+  <div class="liteModes">
+    <button id="openPhotos">查看照片</button>
+    <button id="enterScene">手势圣诞树</button>
+  </div>
+  <p id="sceneInfo" role="status"></p>
+</section>
+<section id="lightbox" role="dialog" aria-modal="true" aria-label="查看照片" hidden>
+  <button id="closePhoto" aria-label="放回照片">×</button>
+  <img id="fullPhoto" alt="">
+  <div id="turnPhoto">
+    <button id="prevPhoto" aria-label="上一张">‹</button>
+    <span id="photoIndex" aria-live="polite"></span>
+    <button id="nextPhoto" aria-label="下一张">›</button>
+  </div>
+  <button id="quality" aria-live="polite"></button>
+</section>

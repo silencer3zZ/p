@@ -7,7 +7,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { t, getLang, setLang, applyI18n } from "./i18n.js";
 import { Music } from "./music.js";
 import { HandTracker } from "./hands.js";
-import {admin,rows,change,dirty,viewerLink,publish,download} from "./vault.js?v=g4";
+export async function startScene({rows,toBitmap,addFiles,dateCaption,highPhoto,store,stopScene}){
+const vault=document.getElementById("vault");
+let paused=false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -62,11 +64,11 @@ const state = {
   draggingExpansion: false,
   manualMode: true,
   beat: 0,
-  theme: THEMES[localStorage.getItem("sm-theme")] ? localStorage.getItem("sm-theme") : "classic",
+  theme: THEMES[store.getItem("sm-theme")] ? store.getItem("sm-theme") : "classic",
   focused: null,
   lastHandAt: 0,
   // What the recording shows in its corner while the camera is on.
-  recHand: ["skeleton", "video", "none"].includes(localStorage.getItem("sm-rec-hand")) ? localStorage.getItem("sm-rec-hand") : "skeleton",
+  recHand: ["skeleton", "video", "none"].includes(store.getItem("sm-rec-hand")) ? store.getItem("sm-rec-hand") : "skeleton",
 };
 
 // ---------------------------------------------------------------- renderer
@@ -225,7 +227,7 @@ for (let i = 0; i < COUNT; i++) {
 function applyTheme(name) {
   const th = THEMES[name];
   state.theme = name;
-  localStorage.setItem("sm-theme", name);
+  store.setItem("sm-theme", name);
   const set = (arr, i, hex, k = 1) => {
     color.set(hex).multiplyScalar(k);
     arr[i * 3] = color.r;
@@ -509,7 +511,7 @@ const PHOTO_ALBUM_MODE_KEY = "sm-photo-album-mode-self-upload-v1";
 function polaroid(source, caption) {
   const sw = source.width;
   const sh = source.height;
-  const maxSide = 640;
+  const maxSide = Math.min(900,Math.max(sw,sh));
   const k = maxSide / Math.max(sw, sh);
   const iw = Math.round(sw * k);
   const ih = Math.round(sh * k);
@@ -633,6 +635,19 @@ function updatePhotos(time, dt, m) {
 }
 
 function focusPhoto(p) {
+  if(p&&!p.demo&&!p.large&&!p.loading){
+    const row=rows[Number(p.id)];
+    if(row?.entry){p.loading=true;highPhoto(row).then(async blob=>{
+      if(!photos.includes(p))return;
+      const bm=await toBitmap(blob);
+      try{
+        if(!photos.includes(p))return;
+        const texture=textureFromCanvas(polaroid(bm,row.caption));
+        if(p.mesh.material.map===p.actualTexture){p.mesh.material.map=texture;p.mesh.material.needsUpdate=true}
+        p.actualTexture.dispose();p.actualTexture=texture;p.large=true;
+      }finally{bm.close?.()}
+    }).catch(()=>{}).finally(()=>{p.loading=false})}
+  }
   state.focused = p;
   photos.forEach((photo) => {
     const texture = photo === p ? photo.actualTexture : photo.coverTexture;
@@ -937,136 +952,11 @@ function removeDemo() {
   }
 }
 
-async function toBitmap(blob) {
-  try {
-    return await createImageBitmap(blob, { imageOrientation: "from-image" });
-  } catch {
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    URL.revokeObjectURL(url);
-    return img;
-  }
-}
-
-async function photoFingerprint(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let hash = 2166136261;
-  for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619);
-  return `${bytes.length}-${(hash >>> 0).toString(16)}`;
-}
-
-async function shrink(bitmap, max = 1280) {
-  const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(bitmap.width * k);
-  c.height = Math.round(bitmap.height * k);
-  c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
-  const blob = await new Promise((resolve) => c.toBlob(resolve, "image/jpeg", 0.9));
-  return { canvas: c, blob };
-}
-
-const dateCaption = (ms) => {
-  const date = new Date(ms);
-  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
-};
-
-let saving=false;
-const vault=$("vault"), note=$("vaultNote"), list=$("cloudList"), cloud=$("cloudState");
-let hideTimer, urls=[];
-function notice(text,persist=false){
- note.textContent=cloud.textContent=text;cloud.hidden=false;
- clearTimeout(hideTimer);if(!persist)hideTimer=setTimeout(()=>cloud.hidden=true,4800);
-}
-function renderList(){
- urls.forEach(url=>URL.revokeObjectURL(url));urls=[];list.replaceChildren();
- const saved=rows.filter(r=>r.blob);
- $("addMore").disabled=saving||saved.length===10;
- $("publish").disabled=$("download").disabled=saving||!dirty;
- $("manage").textContent=dirty?"管理照片 · 有更改待保存":"管理照片与保存";
- for(const [i,row] of saved.entries()){
-  const line=document.createElement("div");line.className="managed-row";
-  line.innerHTML='<img alt=""><span></span><button class="btn">替换</button><button class="btn">删除</button>';
-  const url=URL.createObjectURL(row.blob);urls.push(url);line.firstChild.src=url;
-  line.querySelector("span").textContent="第 "+(i+1)+" 张";
-  const [replace,del]=line.querySelectorAll("button");
-  replace.disabled=del.disabled=saving;
-  replace.onclick=()=>pickCloudPhoto(row);
-  del.onclick=async()=>{
-   if(saving||!confirm("删除这张照片？保存到 GitHub 后其他设备才会更新。"))return;
-   saving=true;renderList();notice("正在删除…",true);
-   try{await change(row);await restorePhotos();notice("已移除，请保存到 GitHub。")}
-   catch(e){notice(e.message)}
-   finally{saving=false;renderList()}
-  };
-  list.append(line)
- }
-}
-function pickCloudPhoto(row){
- const input=document.createElement("input");input.type="file";input.accept="image/*";input.multiple=!row;
- input.onchange=()=>addFiles(input.files,row);input.click()
-}
-function setupVault(){
- $("lockTree").onclick=()=>{if(!saving)location.reload();else notice("正在保存，请稍候。")};
- $("btnShare").onclick=async()=>{const link=viewerLink();try{await navigator.clipboard.writeText(link);toast("链接已复制，请另发查看密码。")}catch{prompt("复制圣诞树链接",link)}};
- if(!admin){
-  document.querySelectorAll(".upload,.upload-mini,#manage,#btnShare,#saveHint").forEach(e=>e.hidden=true);
-  $("inputPhotos").disabled=true;
-  return
- }
- $("manage").onclick=()=>{
-  renderList();note.textContent=(dirty?"尚未保存 · ":"已保存 · ")+rows.filter(r=>r.blob).length+" / 10 张";
-  vault.showModal()
- };
- async function commit(manual){
-  if(!dirty||saving)return;
-  saving=true;renderList();
-  const token=$("gitKey").value.trim();$("gitKey").value="";
-  notice(manual?"正在加密…":"正在加密并保存到 GitHub…",true);
-  try{
-   if(manual){await download();notice("请将 album.bin 上传至 GitHub，提交后用查看链接核对。")}
-   else {await publish(token);notice("已保存到 GitHub。网页更新需要一点时间，请稍后打开查看链接。")}
-  }catch(err){notice(err.message)}
-  finally{saving=false;renderList();vault.scrollTop=0}
- }
- $("publish").onclick=()=>commit(false);
- $("download").onclick=()=>commit(true);
- $("addMore").onclick=()=>pickCloudPhoto(null);
- vault.onclose=()=>{$("gitKey").value="";urls.forEach(url=>URL.revokeObjectURL(url));urls=[]};
- addEventListener("beforeunload",e=>{if(saving||dirty){e.preventDefault();e.returnValue=""}})
-}
-async function addFiles(files,target=null){
- if(!admin||saving)return;
- const batch=Array.from(files);if(!batch.length)return;
- saving=true;if(vault.open)renderList();
- let synced=0,skipped=0,failed="";
- try{
-  for(const file of batch){
-   const row=target||rows.find(r=>!r.blob);
-   if(!row){failed="已满十张，剩余照片已跳过。";break}
-   notice("正在处理照片 · "+(synced+skipped+1)+" / "+batch.length,true);
-   let bm;
-   try{
-    bm=await toBitmap(file);
-    const {blob}=await shrink(bm,1100);
-    if(!blob)throw Error();
-    const fp=await photoFingerprint(blob);
-    if(rows.some(r=>r!==row&&r.fp===fp)){skipped++;continue}
-    await change(row,blob,dateCaption(file.lastModified||Date.now()));row.fp=fp;synced++;
-   }catch(e){failed=/[\u4e00-\u9fa5]/.test(e.message)?e.message:"照片保存失败，请重试。";break}
-   finally{bm?.close?.()}
-  }
-  if(synced)await restorePhotos();
-  if(synced&&!vault.open)vault.showModal();
-  notice((dirty?"尚未保存 · ":"已保存 · ")+rows.filter(r=>r.blob).length+" / 10 张"+(skipped?"，跳过重复照片 "+skipped+" 张":"")+" "+failed)
- }finally{saving=false;if(vault.open)renderList()}
-}
 async function restorePhotos(){
  if(state.focused)focusPhoto(null);
  photos.splice(0).forEach(p=>p.dispose());
  for(const row of rows.filter(r=>r.blob)){
-   row.fp=await photoFingerprint(row.blob);
+
    const bm=await toBitmap(row.blob);
    photos.push(new Photo(bm,{caption:row.caption,id:row.id,coverSource:demoCard(photos.length),fingerprint:row.fp}));bm.close?.()
  }
@@ -1229,7 +1119,7 @@ async function toggleCamera() {
     return;
   }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    $("camStatus").textContent = "摄像头需要 HTTPS 网页；请打开安全链接后再试";
+    $("camStatus").textContent = "请在支持相机的浏览器中使用 HTTPS 打开";
     toast("当前地址不安全，浏览器已阻止摄像头");
     return;
   }
@@ -1238,7 +1128,10 @@ async function toggleCamera() {
   try {
     tracker = new HandTracker($("camVideo"), $("camOverlay"), onHands);
     $("cam").hidden = false;
-    await tracker.start();
+    const current=tracker;
+    let limit;
+    try{await Promise.race([current.start(),new Promise((_,reject)=>{limit=setTimeout(()=>reject(Error("手势加载超时，请先用手动模式")),25000)})])}finally{clearTimeout(limit)}
+    if(tracker!==current)return;
     btn.textContent = t("camOff");
     btn.classList.add("active");
     setManualMode(false);
@@ -1344,7 +1237,7 @@ function drawHandInset(ctx, rc) {
 
 function setRecHand(mode) {
   state.recHand = mode;
-  localStorage.setItem("sm-rec-hand", mode);
+  store.setItem("sm-rec-hand", mode);
   document.querySelectorAll("#recHand .chip").forEach((c) => c.classList.toggle("active", c.dataset.hand === mode));
 }
 
@@ -1423,8 +1316,8 @@ function toast(msg) {
 function setupTitle() {
   const title = $("title");
   const sub = $("subtitle");
-  title.textContent = localStorage.getItem("sm-title") || "圣诞回忆树";
-  sub.textContent = localStorage.getItem("sm-subtitle") || t("subtitle");
+  title.textContent = store.getItem("sm-title") || "圣诞回忆树";
+  sub.textContent = store.getItem("sm-subtitle") || t("subtitle");
   [
     [title, "sm-title"],
     [sub, "sm-subtitle"],
@@ -1436,10 +1329,10 @@ function setupTitle() {
       }
       e.stopPropagation();
     });
-    el.addEventListener("input", () => localStorage.setItem(key, el.textContent.trim()));
+    el.addEventListener("input", () => store.setItem(key, el.textContent.trim()));
     el.addEventListener("blur", () => {
       if (!el.textContent.trim()) {
-        localStorage.removeItem(key);
+        store.removeItem(key);
         el.textContent = key === "sm-title" ? "圣诞回忆树" : t("subtitle");
       }
     });
@@ -1449,7 +1342,7 @@ function setupTitle() {
 function refreshLangUi() {
   applyI18n();
   $("btnLang").textContent = getLang() === "zh" ? "EN" : "中";
-  if (!localStorage.getItem("sm-subtitle")) $("subtitle").textContent = t("subtitle");
+  if (!store.getItem("sm-subtitle")) $("subtitle").textContent = t("subtitle");
   refreshMusicUi();
   layoutPhotos();
   $("btnCam").textContent = tracker?.running ? t("camOff") : t("camOn");
@@ -1467,7 +1360,7 @@ function wireUi() {
   document.querySelector(".memory-tools").id = "memoryTools";
   addMemoryViewerControls();
   buildManualControls();
-  setupVault();
+
   $("btnLang").onclick = () => {
     setLang(getLang() === "zh" ? "en" : "zh");
     refreshLangUi();
@@ -1497,10 +1390,7 @@ function wireUi() {
   $("btnTree").onclick = () => setMode("tree");
   $("btnGalaxy").onclick = () => setMode("galaxy");
   document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => applyTheme(c.dataset.theme)));
-  $("inputPhotos").onchange = async (event) => {
-    await addFiles(event.target.files);
-    event.target.value = "";
-  };
+
   $("btnRandom").onclick = focusRandom;
   $("btnBack").onclick = () => focusPhoto(null);
 
@@ -1514,7 +1404,7 @@ function wireUi() {
   setRecHand(state.recHand);
 
   addEventListener("keydown", (e) => {
-    if (document.activeElement?.isContentEditable || vault.open) return;
+    if (!document.getElementById("lightTree").hidden || document.activeElement?.isContentEditable || vault.open) return;
     if (e.code === "Space") {
       e.preventDefault();
       toggleMode();
@@ -1562,6 +1452,11 @@ let firstFrame = true;
 const snowAttr = snowGeo.attributes.position;
 
 function frame() {
+  if(paused)return;
+  if(!firstFrame&&!$("lightTree").hidden){paused=true;return}
+  try{ paintFrame() }catch(e){ paused=true;stopScene();if(firstFrame)throw e; }
+}
+function paintFrame(){
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
 
@@ -1654,6 +1549,8 @@ if (params.has("clean")) {
 }
 resize();
 refreshLangUi();
-await document.fonts.ready.catch(() => {});
+
 await restorePhotos();
 frame();
+return {refresh:restorePhotos, resume(){if(paused){paused=false;frame()}}, hide(){if(tracker?.running)toggleCamera();else if(tracker){tracker.stop();tracker=null;$("cam").hidden=true} if(rec.recorder?.state==="recording")rec.recorder.stop();}};
+}

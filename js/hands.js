@@ -31,10 +31,12 @@ export class HandTracker {
       video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false,
     });
+    if(this.cancelled){this.stop();throw Error("已关闭摄像头")}
     this.video.srcObject = this.stream;
     await this.video.play();
 
     const { FilesetResolver, HandLandmarker } = await import(`${VISION}/vision_bundle.mjs`);
+    if(this.cancelled)throw Error("已关闭摄像头");
     const files = await FilesetResolver.forVisionTasks(`${VISION}/wasm`);
     const options = (delegate) => ({
       baseOptions: { modelAssetPath: MODEL, delegate },
@@ -48,6 +50,7 @@ export class HandTracker {
     } catch {
       this.landmarker = await HandLandmarker.createFromOptions(files, options("CPU"));
     }
+    if(this.cancelled){this.stop();throw Error("已关闭摄像头")}
     this.overlay.width = this.video.videoWidth || 640;
     this.overlay.height = this.video.videoHeight || 480;
     this.running = true;
@@ -55,7 +58,9 @@ export class HandTracker {
   }
 
   stop() {
+    this.cancelled=true;
     this.running = false;
+    this.landmarker?.close?.();this.landmarker=null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.video.srcObject = null;
     this.octx.clearRect(0, 0, this.overlay.width, this.overlay.height);

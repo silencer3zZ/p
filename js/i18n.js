@@ -107,7 +107,8 @@ const dict = {
   },
 };
 
-const saved = localStorage.getItem("sm-lang");
+let saved;
+try{saved=localStorage.getItem("sm-lang")}catch{}
 let lang = saved==="en"?"en":"zh";
 
 export function t(key, vars = {}) {
@@ -120,7 +121,7 @@ export const getLang = () => lang;
 
 export function setLang(next) {
   lang = next;
-  localStorage.setItem("sm-lang", next);
+  try{localStorage.setItem("sm-lang", next)}catch{}
   applyI18n();
 }
 
