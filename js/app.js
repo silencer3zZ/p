@@ -7,7 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { t, getLang, setLang, applyI18n } from "./i18n.js";
 import { Music } from "./music.js";
 import { HandTracker } from "./hands.js";
-import {admin,rows,change,dirty,viewerLink,publish,download} from "./vault.js?v=g1";
+import {admin,rows,change,dirty,viewerLink,publish,download} from "./vault.js?v=g2";
 
 const $ = (id) => document.getElementById(id);
 
